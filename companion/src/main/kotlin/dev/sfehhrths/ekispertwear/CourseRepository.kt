@@ -154,10 +154,27 @@ class CourseRepository private constructor(private val context: Context) {
         return fresh.size
     }
 
-    /** 運行情報 XML: remember it and re-apply to the current course if any status changed. */
-    suspend fun onServiceInformation(xml: String, ts: Long) = mutex.withLock {
-        val info = EkispertXmlParser.parseServiceInformation(xml)
-        Log.i(Logs.TAG, "service info: ${info.size} entries")
+    /**
+     * 運行情報 XML: remember it and re-apply to the current course if any status changed.
+     *
+     * [requestedLineCodes] is empty for the app-wide fetch, which replaces what we hold. The
+     * 車両情報 popup (3.54.0+) asks for a few lines only; such a response says nothing about the
+     * other lines, so it only replaces the entries of the lines it asked for.
+     */
+    suspend fun onServiceInformation(xml: String, ts: Long, requestedLineCodes: Set<String> = emptySet()) = mutex.withLock {
+        val fetched = EkispertXmlParser.parseServiceInformation(xml)
+        val info = if (requestedLineCodes.isEmpty()) {
+            fetched
+        } else {
+            fetched + _state.value.serviceInfo.filterNot { old ->
+                old in fetched || old.lineCodes.any(requestedLineCodes::contains)
+            }
+        }
+        if (requestedLineCodes.isEmpty()) {
+            Log.i(Logs.TAG, "service info: ${info.size} entries")
+        } else {
+            Log.i(Logs.TAG, "service info: ${fetched.size} entries for ${requestedLineCodes.size} lines, ${info.size} held")
+        }
         update { it.copy(serviceInfo = info, serviceInfoAt = ts) }
         val cur = _state.value.current ?: return
         val refreshed = cur.copy(course = applyServiceInfo(cur.course, info))

@@ -43,6 +43,13 @@ object TapContract {
     /** 運行情報 (rescuenow) XML; fetched at app start and when a detail screen starts (5 min cache). */
     const val SERVICE_INFO_PATH = "/v1/xml/closed/operationLine/service/rescuenow/information"
 
+    /**
+     * Query parameter of [SERVICE_INFO_PATH] that narrows the response to some lines
+     * (operation line codes joined with ':'). Sent by the 車両情報 popup of the detail screen
+     * (駅すぱあと 3.54.0+); absent on the app-wide fetch.
+     */
+    const val SERVICE_INFO_LINE_FILTER_PARAM = "operationLineCode"
+
     /** mixway realtime train position / delay JSON; every 60 s while a detail page is visible. */
     const val REALTIME_TRIP_PATH = "/v1/json/realtime/trip"
 }

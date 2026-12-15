@@ -66,7 +66,13 @@ class TapReceiver : BroadcastReceiver() {
                         repo.onCoursesReceived(gunzip(intent) ?: return, PoolOrigin.SEARCH, ts)
                     TapContract.COURSE_EDIT_PATH ->
                         repo.onCoursesReceived(gunzip(intent) ?: return, PoolOrigin.EDIT, ts)
-                    TapContract.SERVICE_INFO_PATH -> repo.onServiceInformation(gunzip(intent) ?: return, ts)
+                    TapContract.SERVICE_INFO_PATH -> {
+                        val filter = runCatching {
+                            Uri.parse(url).getQueryParameter(TapContract.SERVICE_INFO_LINE_FILTER_PARAM)
+                        }.getOrNull()
+                        val lineCodes = filter?.split(':')?.filterTo(HashSet()) { it.isNotBlank() }.orEmpty()
+                        repo.onServiceInformation(gunzip(intent) ?: return, ts, lineCodes)
+                    }
                     TapContract.REALTIME_TRIP_PATH -> repo.onRealtimeTrip(gunzip(intent) ?: return, ts)
                     else -> Log.d(Logs.TAG, "ignore http_response $path")
                 }
