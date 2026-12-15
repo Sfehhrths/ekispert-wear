@@ -53,6 +53,7 @@ object SelfUpdater {
     private const val KEY_OFFER_SIZE = "offerSize"
     private const val KEY_DOWNLOAD_CODE = "downloadVersionCode"
     private const val KEY_DOWNLOAD_AT = "downloadStartedAt"
+    private const val KEY_DOWNLOAD_FAILURES = "downloadFailures"
     private const val KEY_ATTEMPTS = "installAttempts"
     private const val KEY_ATTEMPT_AT = "lastInstallAttemptAt"
 
@@ -61,6 +62,12 @@ object SelfUpdater {
 
     /** The system throttles back-to-back silent updates; do not retry sooner than this. */
     private const val RETRY_INTERVAL_MS = 2 * 60_000L
+
+    /**
+     * A transfer takes minutes of Bluetooth. If what arrives keeps being unusable for one offer,
+     * stop asking until the phone offers something else.
+     */
+    private const val MAX_DOWNLOAD_FAILURES = 3
 
     /** After this many silent attempts for one version, fall back to asking in the app. */
     private const val MAX_SILENT_ATTEMPTS = 5
@@ -109,7 +116,11 @@ object SelfUpdater {
         }
     }
 
-    /** Remembers the phone's offer. The newest version wins when several nodes offer one. */
+    /**
+     * Remembers the phone's offer. It mirrors the data item as is, also when the version goes
+     * down (a dev build on the phone replaced by a release): keeping the higher one would make
+     * us chase an APK the phone no longer has.
+     */
     @Synchronized
     fun saveOffer(context: Context, item: DataItem) {
         val node = item.uri.host ?: return
@@ -119,7 +130,6 @@ object SelfUpdater {
         if (code < 0 || size <= 0) return
         val prefs = prefs(context)
         val known = prefs.getLong(KEY_OFFER_CODE, -1)
-        if (code < known) return
         if (code == known && node == prefs.getString(KEY_OFFER_NODE, null) && size == prefs.getLong(KEY_OFFER_SIZE, -1)) return
         Log.i(TAG, "selfupdate: phone offers ${map.getString(UpdateLayer.KEY_VERSION_NAME)} ($code), $size B; we are ${ownVersionCode(context)}")
         prefs.edit()
@@ -127,6 +137,9 @@ object SelfUpdater {
             .putLong(KEY_OFFER_CODE, code)
             .putString(KEY_OFFER_NAME, map.getString(UpdateLayer.KEY_VERSION_NAME) ?: "")
             .putLong(KEY_OFFER_SIZE, size)
+            .remove(KEY_DOWNLOAD_CODE)
+            .remove(KEY_DOWNLOAD_AT)
+            .remove(KEY_DOWNLOAD_FAILURES)
             .remove(KEY_ATTEMPTS)
             .remove(KEY_ATTEMPT_AT)
             .apply()
@@ -185,6 +198,7 @@ object SelfUpdater {
         ) {
             return // already on its way
         }
+        if (prefs.getInt(KEY_DOWNLOAD_FAILURES, 0) >= MAX_DOWNLOAD_FAILURES) return
         val node = prefs.getString(KEY_OFFER_NODE, null) ?: return
         val dir = dir(context)
         dir.deleteRecursively()
@@ -229,7 +243,9 @@ object SelfUpdater {
             else -> archiveProblem(context, part, code)
         }
         if (problem != null) {
-            Log.w(TAG, "selfupdate: download of version $code discarded: $problem")
+            val failures = prefs.getInt(KEY_DOWNLOAD_FAILURES, 0) + 1
+            prefs.edit().putInt(KEY_DOWNLOAD_FAILURES, failures).apply()
+            Log.w(TAG, "selfupdate: download of version $code discarded ($failures/$MAX_DOWNLOAD_FAILURES): $problem")
             part.delete()
             return
         }
