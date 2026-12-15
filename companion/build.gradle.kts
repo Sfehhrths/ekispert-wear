@@ -53,6 +53,12 @@ android {
         compose = true
     }
 
+    androidResources {
+        // The embedded watch APK (assets/wear.apk) is read with AssetManager.openFd(), which
+        // needs it stored uncompressed.
+        noCompress += "apk"
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_21
         targetCompatibility = JavaVersion.VERSION_21
@@ -61,6 +67,39 @@ android {
 
 kotlin {
     jvmToolchain(21)
+}
+
+/**
+ * Copies the watch APK of the same build type into this app's assets as `wear.apk`, so the phone
+ * can hand it to the watch for self-update (see wear/WearUpdate.kt). Both APKs come from the same
+ * Gradle invocation, hence the same versionCode.
+ */
+abstract class EmbedWearApk : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val apks: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun embed() {
+        val apk = apks.files.singleOrNull() ?: error("expected exactly one wear APK, got ${apks.files}")
+        val out = outputDir.get().asFile
+        out.listFiles()?.forEach { it.deleteRecursively() }
+        apk.copyTo(File(out, "wear.apk"), overwrite = true)
+    }
+}
+
+androidComponents {
+    onVariants { variant ->
+        val cap = variant.name.replaceFirstChar { it.uppercase() }
+        val embed = tasks.register<EmbedWearApk>("embedWearApk$cap") {
+            dependsOn(":wear:assemble$cap")
+            apks.from(fileTree(rootProject.file("wear/build/outputs/apk/${variant.name}")) { include("*.apk") })
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(embed, EmbedWearApk::outputDir)
+    }
 }
 
 dependencies {

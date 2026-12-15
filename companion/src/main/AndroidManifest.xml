@@ -33,5 +33,25 @@
                 <action android:name="dev.sfehhrths.ekispertwear.action.TAP" />
             </intent-filter>
         </receiver>
+
+        <!-- Watch self-update: the watch opens this channel to fetch the embedded watch APK. -->
+        <service
+            android:name=".wear.WearUpdateService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.CHANNEL_EVENT" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/ekispert/update"
+                    android:scheme="wear" />
+            </intent-filter>
+        </service>
+        <receiver
+            android:name=".wear.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

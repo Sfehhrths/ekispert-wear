@@ -134,6 +134,22 @@ object DataLayer {
     const val KEY_UPDATED_AT = "updatedAt"
 }
 
+/**
+ * Watch self-update. The phone app carries the watch APK of the same build and advertises it in
+ * a data item; a watch running an older version opens a channel to the phone, receives the file
+ * and installs it over itself.
+ */
+object UpdateLayer {
+    /** Data item written by the phone: which watch APK it can hand out. */
+    const val OFFER_PATH = "/ekispert/update/offer"
+    const val KEY_VERSION_CODE = "versionCode"
+    const val KEY_VERSION_NAME = "versionName"
+    const val KEY_SIZE = "size"
+
+    /** Channel opened by the watch; the phone answers by sending the APK file. */
+    const val APK_CHANNEL_PATH = "/ekispert/update/apk"
+}
+
 val CourseJson: Json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true

@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.wear.ongoing.OngoingActivity
 import androidx.wear.ongoing.Status
+import dev.sfehhrths.ekispertwear.update.SelfUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,11 @@ class CountdownService : Service() {
         private const val CHANNEL_ID = "countdown"
         private const val NOTIFICATION_ID = 1
 
+        /** True while the service exists. A self-update (which kills the process) waits for it. */
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, CountdownService::class.java))
         }
@@ -62,6 +68,7 @@ class CountdownService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         CourseStore.init(this)
         ensureChannel()
         scope.launch {
@@ -96,6 +103,9 @@ class CountdownService : Service() {
     override fun onDestroy() {
         scope.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        isRunning = false
+        // The countdown no longer needs the process: a waiting self-update may go ahead.
+        SelfUpdater.pokeAsync(this)
         super.onDestroy()
     }
 

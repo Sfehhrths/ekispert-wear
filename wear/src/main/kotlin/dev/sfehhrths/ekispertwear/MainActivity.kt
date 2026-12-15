@@ -32,6 +32,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -63,6 +65,8 @@ import androidx.wear.ambient.AmbientLifecycleObserver
 import androidx.wear.compose.foundation.rememberActiveFocusRequester
 import androidx.wear.compose.foundation.rotary.RotaryScrollableDefaults
 import androidx.wear.compose.foundation.rotary.rotaryScrollable
+import androidx.wear.compose.material.Chip
+import androidx.wear.compose.material.ChipDefaults
 import androidx.wear.compose.material.HorizontalPageIndicator
 import androidx.wear.compose.material.MaterialTheme
 import androidx.wear.compose.material.PageIndicatorState
@@ -77,6 +81,7 @@ import dev.sfehhrths.ekispertwear.shared.Course
 import dev.sfehhrths.ekispertwear.shared.CoursePayload
 import dev.sfehhrths.ekispertwear.shared.Line
 import dev.sfehhrths.ekispertwear.ui.AwColors
+import dev.sfehhrths.ekispertwear.update.SelfUpdater
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -167,12 +172,28 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        SelfUpdater.refreshAsync(this)
+
         setContent {
             MaterialTheme {
                 val payload by CourseStore.payload.collectAsStateWithLifecycle()
                 LaunchedEffect(Unit) { CourseStore.refreshFromDataLayer(this@MainActivity) }
-                CompositionLocalProvider(LocalAmbient provides ambient) {
-                    Root(payload, ambientTick, pageRequest)
+                val updatePrompt by SelfUpdater.prompt.collectAsStateWithLifecycle()
+                var updatePromptDismissed by remember { mutableStateOf(false) }
+                val prompt = updatePrompt
+                if (prompt != null && !updatePromptDismissed && ambient == null) {
+                    UpdatePrompt(
+                        versionName = prompt.versionName,
+                        onUpdate = {
+                            updatePromptDismissed = true
+                            SelfUpdater.installInteractive(this@MainActivity)
+                        },
+                        onLater = { updatePromptDismissed = true },
+                    )
+                } else {
+                    CompositionLocalProvider(LocalAmbient provides ambient) {
+                        Root(payload, ambientTick, pageRequest)
+                    }
                 }
             }
         }
@@ -201,6 +222,8 @@ class MainActivity : ComponentActivity() {
         isOnScreen = false
         // Screen fully off or app moved away: nothing to draw, so stop burning CPU.
         releaseAmbientWakeLock()
+        // Off screen now: a downloaded self-update may install (it waits for the countdown).
+        SelfUpdater.pokeAsync(this)
         super.onStop()
     }
 
@@ -333,6 +356,47 @@ private fun Root(payload: CoursePayload?, ambientTick: Long, pageRequest: PageRe
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
             )
         }
+    }
+}
+
+/**
+ * Shown instead of the pages when a downloaded update cannot install by itself: the first time,
+ * before "install unknown apps" is granted to this app. "更新する" hands over to the system's
+ * screens, which ask for that permission and then for confirmation.
+ */
+@Composable
+private fun UpdatePrompt(versionName: String, onUpdate: () -> Unit, onLater: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(AwColors.background)
+            .verticalScroll(rememberScrollState())
+            .padding(start = 20.dp, end = 20.dp, top = 40.dp, bottom = 48.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("アップデート", color = AwColors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "バージョン $versionName に更新できます。初回は「不明なアプリをインストール」の許可が必要です。",
+            color = AwColors.secondary,
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(10.dp))
+        Chip(
+            onClick = onUpdate,
+            label = { Text("更新する") },
+            colors = ChipDefaults.primaryChipColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(6.dp))
+        Chip(
+            onClick = onLater,
+            label = { Text("あとで") },
+            colors = ChipDefaults.secondaryChipColors(),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
