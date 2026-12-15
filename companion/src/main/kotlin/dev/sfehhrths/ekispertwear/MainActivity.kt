@@ -20,7 +20,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import dev.sfehhrths.ekispertwear.shared.Course
 import dev.sfehhrths.ekispertwear.shared.CoursePayload
 import dev.sfehhrths.ekispertwear.wear.WearUpdate
@@ -38,8 +37,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val repo = CourseRepository.get(this)
         val wearApk = WearUpdate.embedded(this)
-        // Covers a fresh install, where MY_PACKAGE_REPLACED is not sent.
-        lifecycleScope.launch { WearUpdate.offer(applicationContext) }
         setContent {
             MaterialTheme {
                 val state by repo.state.collectAsStateWithLifecycle()

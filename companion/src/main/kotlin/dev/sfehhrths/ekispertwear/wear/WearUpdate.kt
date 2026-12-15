@@ -106,7 +106,11 @@ class WearUpdateService : WearableListenerService() {
     }
 }
 
-/** Re-publishes the offer right after this app is updated, without waiting for it to be opened. */
+/**
+ * Starts the process right after this app is updated, so the offer goes out without waiting for
+ * the app to be used. Best effort: the system sometimes drops this broadcast, and then the offer
+ * is published the next time anything starts the process (see CompanionApp).
+ */
 class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
